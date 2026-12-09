@@ -15,3 +15,4 @@ public/media
 
 # Secretos de producción
 variables-vercel.txt
+.dev-test-user.local

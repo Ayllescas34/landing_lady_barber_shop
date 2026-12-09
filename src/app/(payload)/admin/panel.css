@@ -513,3 +513,9 @@
     display: flex;
   }
 }
+.lb-mobile-app.lb-manual {
+  display: flex;
+  background: var(--lb-paper, #f6f1e7);
+  color: var(--lb-navy) !important;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}

@@ -11,6 +11,7 @@ import FotosTab from '@/components/panel/FotosTab'
 import PreciosTab from '@/components/panel/PreciosTab'
 import MasTab from '@/components/panel/MasTab'
 import { toPanelAppt } from '@/components/panel/types'
+import { DEFAULT_TEMPLATES, type TemplateKind } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
 
@@ -43,7 +44,7 @@ export default async function PanelPage({
   let content: React.ReactNode = null
 
   if (tab === 'citas') {
-    const [appts, services] = await Promise.all([
+    const [appts, services, booking] = await Promise.all([
       payload.find({
         collection: 'appointments',
         depth: 1,
@@ -58,11 +59,18 @@ export default async function PanelPage({
         },
       }),
       payload.find({ collection: 'services', depth: 0, limit: 100, sort: 'order', where: { active: { equals: true } } }),
+      payload.findGlobal({ slug: 'booking-settings', depth: 0 }),
     ])
+    const saved = (booking as { whatsappTemplates?: Partial<Record<TemplateKind, string | null>> }).whatsappTemplates || {}
+    const templates = Object.fromEntries(
+      (Object.keys(DEFAULT_TEMPLATES) as TemplateKind[]).map((k) => [k, saved[k]?.trim() || DEFAULT_TEMPLATES[k]]),
+    ) as Record<TemplateKind, string>
+    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || ''
     content = (
       <CitasTab
+        templates={templates}
         today={today}
-        appts={(appts.docs as Appointment[]).map(toPanelAppt)}
+        appts={(appts.docs as Appointment[]).map((a) => toPanelAppt(a, siteUrl))}
         services={(services.docs as Service[]).map((s) => ({ id: s.id, name: s.name, duration: s.duration || 30 }))}
         businessName={businessName}
         newMessages={newMessages.totalDocs}
@@ -78,6 +86,12 @@ export default async function PanelPage({
         days={days}
         mode={settings.mode === 'manual' ? 'manual' : 'weekly'}
         bookingEnabled={settings.bookingEnabled !== false}
+        weekly={Object.fromEntries(
+          Object.entries(settings.weekly || {}).map(([k, v]) => [
+            k,
+            v ? { open: Boolean(v.open), start: v.start || '10:00', end: v.end || '17:30' } : undefined,
+          ]),
+        )}
       />
     )
   } else if (tab === 'fotos') {

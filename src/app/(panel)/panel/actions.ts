@@ -5,7 +5,8 @@ import { revalidatePath } from 'next/cache'
 import { getPayloadClient } from '@/lib/payload'
 import { notifyAdmins } from '@/lib/push'
 import { revalidateSite } from '@/lib/revalidate'
-import { dateKeyToISO, timeToMinutes } from '@/lib/time'
+import { getSlots } from '@/lib/availability'
+import { dateKeyToISO, timeToMinutes, todayKey } from '@/lib/time'
 
 type Result = { ok: true } | { ok: false; error: string }
 
@@ -70,6 +71,31 @@ export async function addAppointment(input: {
   })
 }
 
+/** Mover una cita a otro día/hora. Queda "por confirmar" hasta que el cliente acepte. */
+export async function rescheduleAppointment(id: number, date: string, time: string) {
+  return run(async () => {
+    const { payload } = await requireUser()
+    if (!KEY.test(date) || !TIME.test(time)) throw new Error('Elige el día y la hora.')
+    if (date < todayKey()) throw new Error('Ese día ya pasó.')
+    await payload.update({
+      collection: 'appointments',
+      id,
+      data: { date: dateKeyToISO(date), time: time as never, status: 'pending' },
+    })
+  })
+}
+
+/** Horarios libres de un día para mover una cita (sin contar la propia cita). */
+export async function freeSlotsFor(date: string, duration: number, excludeId: number): Promise<string[]> {
+  try {
+    const { payload } = await requireUser()
+    if (!KEY.test(date)) return []
+    return await getSlots(payload, date, Math.max(5, Number(duration) || 30), null, { admin: true, excludeId })
+  } catch {
+    return []
+  }
+}
+
 /* ---------- Días ---------- */
 
 export async function closeDays(start: string, end: string | null, note: string) {
@@ -98,6 +124,24 @@ export async function openDay(key: string, start: string, end: string) {
       collection: 'special-days',
       data: { type: 'open', startDate: dateKeyToISO(key), start: start as never, end: end as never },
     })
+  })
+}
+
+/** Cambiar el horario de citas de un día puntual (más temprano, más tarde…). */
+export async function setDayHours(key: string, start: string, end: string) {
+  return run(async () => {
+    const { payload } = await requireUser()
+    if (!KEY.test(key) || !TIME.test(start) || !TIME.test(end)) throw new Error('Datos no válidos')
+    if (timeToMinutes(end) <= timeToMinutes(start)) throw new Error('La hora de cierre debe ser después de la de apertura.')
+    // Si ya hay un "abierto especial" solo para ese día, se actualiza; si no, se crea.
+    const existing = await payload.find({
+      collection: 'special-days',
+      limit: 1,
+      where: { and: [{ type: { equals: 'open' } }, { startKey: { equals: key } }, { endKey: { equals: key } }] },
+    })
+    const data = { type: 'open' as const, startDate: dateKeyToISO(key), start: start as never, end: end as never }
+    if (existing.docs[0]) await payload.update({ collection: 'special-days', id: existing.docs[0].id, data })
+    else await payload.create({ collection: 'special-days', data })
   })
 }
 
