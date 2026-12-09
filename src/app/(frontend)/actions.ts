@@ -75,7 +75,6 @@ export async function bookAppointment(input: {
 
   if (name.length < 2) return { ok: false, error: 'Escribe tu nombre.' }
   if (!phoneOk(phone)) return { ok: false, error: 'Escribe un número de teléfono válido.' }
-  if (!email) return { ok: false, error: 'Escribe tu correo para enviarte la confirmación.' }
   if (!emailOk(email)) return { ok: false, error: 'El correo no es válido.' }
   if (!dateOk(date) || !timeOk(time)) return { ok: false, error: 'Elige fecha y hora.' }
 
@@ -110,7 +109,7 @@ export async function bookAppointment(input: {
     data: {
       customerName: name,
       phone,
-      email,
+      email: email || undefined,
       notes: notes || undefined,
       service: svc.id,
       barber: barberId ? Number(barberId) : undefined,
@@ -175,7 +174,7 @@ export async function sendInquiry(input: {
   return { ok: true }
 }
 
-/* ---------- El cliente cancela desde el enlace del correo ---------- */
+/* ---------- El cliente cancela desde su enlace (/cita/[id]) ---------- */
 
 function sameToken(a: string, b: string) {
   const ba = Buffer.from(a)
