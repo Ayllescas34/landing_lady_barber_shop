@@ -52,7 +52,7 @@ export async function loadSpecialDays(payload: Payload, from: string, to: string
   return res.docs as unknown as SpecialDay[]
 }
 
-async function loadBusy(payload: Payload, from: string, to: string): Promise<Map<string, Busy[]>> {
+async function loadBusy(payload: Payload, from: string, to: string, excludeId?: number): Promise<Map<string, Busy[]>> {
   const res = await payload.find({
     collection: 'appointments',
     depth: 0,
@@ -63,6 +63,7 @@ async function loadBusy(payload: Payload, from: string, to: string): Promise<Map
         { dateKey: { greater_than_equal: from } },
         { dateKey: { less_than_equal: to } },
         { status: { not_in: FREE_STATUSES } },
+        ...(excludeId ? [{ id: { not_equals: excludeId } }] : []),
       ],
     },
   })
@@ -155,13 +156,26 @@ export async function getCalendar(payload: Payload, duration: number, barberId: 
   return { enabled: true, from, to, days }
 }
 
-/** Horarios libres de un día. */
-export async function getSlots(payload: Payload, key: string, duration: number, barberId: string | null) {
+/**
+ * Horarios libres de un día.
+ * Con `admin` (cambiar la hora desde la app) se ignoran la pausa de reservas y el
+ * límite de días hacia adelante, y se puede excluir la cita que se está moviendo.
+ */
+export async function getSlots(
+  payload: Payload,
+  key: string,
+  duration: number,
+  barberId: string | null,
+  opts: { admin?: boolean; excludeId?: number } = {},
+) {
   const s = await loadSettings(payload)
-  if (s.bookingEnabled === false) return []
+  if (!opts.admin && s.bookingEnabled === false) return []
   const { from, to } = rangeLimits(s)
-  if (key < from || key > to) return []
-  const [specials, busy] = await Promise.all([loadSpecialDays(payload, key, key), loadBusy(payload, key, key)])
+  if (key < from || (!opts.admin && key > to)) return []
+  const [specials, busy] = await Promise.all([
+    loadSpecialDays(payload, key, key),
+    loadBusy(payload, key, key, opts.excludeId),
+  ])
   const win = windowFor(key, s, specials)
   if (!win) return []
   return slotsForDay(key, win, s, busy.get(key) || [], duration, barberId)

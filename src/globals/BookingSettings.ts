@@ -1,15 +1,17 @@
 import type { Field, GlobalConfig } from 'payload'
 import { TIME_OPTIONS, WEEKDAYS } from '../lib/time'
 import { revalidateSite } from '../lib/revalidate'
+import { DEFAULT_TEMPLATES } from '../lib/whatsapp'
 
-// Horario inicial tomado del perfil de Instagram
+// Las citas son normalmente solo los martes (los demás días se atiende sin cita).
+// Otros días se abren puntualmente desde la app ("Días") o marcándolos aquí.
 const DEFAULT_HOURS: Record<string, { open: boolean; start: string; end: string }> = {
-  monday: { open: true, start: '10:00', end: '19:00' },
+  monday: { open: false, start: '10:00', end: '19:00' },
   tuesday: { open: true, start: '10:00', end: '17:30' },
-  wednesday: { open: true, start: '10:00', end: '19:00' },
-  thursday: { open: true, start: '10:00', end: '19:00' },
-  friday: { open: true, start: '10:00', end: '19:00' },
-  saturday: { open: true, start: '10:00', end: '18:30' },
+  wednesday: { open: false, start: '10:00', end: '19:00' },
+  thursday: { open: false, start: '10:00', end: '19:00' },
+  friday: { open: false, start: '10:00', end: '19:00' },
+  saturday: { open: false, start: '10:00', end: '18:30' },
   sunday: { open: false, start: '10:00', end: '18:00' },
 }
 
@@ -27,7 +29,7 @@ const dayFields: Field[] = ORDERED.map((d) => ({
         {
           name: 'open',
           type: 'checkbox',
-          label: 'Atiende',
+          label: 'Citas este día',
           defaultValue: DEFAULT_HOURS[d.key].open,
         },
         {
@@ -83,8 +85,12 @@ export const BookingSettings: GlobalConfig = {
     {
       name: 'weekly',
       type: 'group',
-      label: 'Horario semanal',
-      admin: { condition: (data) => data?.mode !== 'manual' },
+      label: 'Horario semanal de citas',
+      admin: {
+        condition: (data) => data?.mode !== 'manual',
+        description:
+          'Días que se pueden reservar cada semana (normalmente solo martes). Para abrir un día suelto, hazlo desde la app → Días.',
+      },
       fields: dayFields,
     },
     {
@@ -161,6 +167,47 @@ export const BookingSettings: GlobalConfig = {
       label: 'Mensaje al confirmar la reserva',
       defaultValue:
         '¡Gracias! Recibimos tu solicitud de cita. Te confirmaremos por WhatsApp a la brevedad.',
+    },
+    {
+      name: 'whatsappTemplates',
+      type: 'group',
+      label: 'Mensajes de WhatsApp para clientes',
+      admin: {
+        description:
+          'Textos que aparecen ya escritos al tocar Aceptar, Rechazar, Otro horario, etc. en la app. Antes de enviarlos se pueden cambiar. Puedes usar: {nombre} {fecha} {hora} {servicio} {negocio} {enlace} (enlace para que el cliente vea o cancele su cita).',
+      },
+      fields: [
+        {
+          name: 'confirm',
+          type: 'textarea',
+          label: '✅ Al aceptar la cita',
+          defaultValue: DEFAULT_TEMPLATES.confirm,
+        },
+        {
+          name: 'reject',
+          type: 'textarea',
+          label: '✕ Al rechazar la cita',
+          defaultValue: DEFAULT_TEMPLATES.reject,
+        },
+        {
+          name: 'reschedule',
+          type: 'textarea',
+          label: '🕑 Al proponer otro horario',
+          defaultValue: DEFAULT_TEMPLATES.reschedule,
+        },
+        {
+          name: 'reminder',
+          type: 'textarea',
+          label: '⏰ Recordatorio',
+          defaultValue: DEFAULT_TEMPLATES.reminder,
+        },
+        {
+          name: 'cancel',
+          type: 'textarea',
+          label: '⛔ Al cancelar una cita ya confirmada',
+          defaultValue: DEFAULT_TEMPLATES.cancel,
+        },
+      ],
     },
   ],
 }

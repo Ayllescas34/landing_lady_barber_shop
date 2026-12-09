@@ -11,9 +11,11 @@ export type PanelAppt = {
   service: string | null
   notes: string | null
   source: string | null
+  /** Enlace para que el cliente vea o cancele su cita */
+  manageUrl: string
 }
 
-export function toPanelAppt(a: Appointment): PanelAppt {
+export function toPanelAppt(a: Appointment, siteUrl = ''): PanelAppt {
   return {
     id: a.id,
     name: a.customerName,
@@ -25,6 +27,7 @@ export function toPanelAppt(a: Appointment): PanelAppt {
     service: typeof a.service === 'object' && a.service ? a.service.name : null,
     notes: a.notes || null,
     source: a.source || null,
+    manageUrl: a.manageToken ? `${siteUrl.replace(/\/$/, '')}/cita/${a.id}?t=${a.manageToken}` : '',
   }
 }
 
@@ -37,8 +40,4 @@ export const STATUS: Record<string, { label: string; cls: string }> = {
 }
 
 /** wa.me con número de Guatemala por defecto */
-export function waTo(phone: string, text: string) {
-  let d = phone.replace(/\D/g, '')
-  if (d.length === 8) d = `502${d}`
-  return `https://wa.me/${d}?text=${encodeURIComponent(text)}`
-}
+export { waLink as waTo } from '../../lib/whatsapp'

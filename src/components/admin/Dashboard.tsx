@@ -91,6 +91,13 @@ export default async function Dashboard({ payload, user }: Props) {
         </span>
         <span aria-hidden>→</span>
       </a>
+      <a className="lb-mobile-app lb-manual" href="/manual" target="_blank" rel="noopener noreferrer">
+        <span aria-hidden>📖</span>
+        <span>
+          <strong>Manual de uso:</strong> cómo funciona todo, paso a paso.
+        </span>
+        <span aria-hidden>→</span>
+      </a>
       <div className="lb-hello">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo.webp" alt="" />

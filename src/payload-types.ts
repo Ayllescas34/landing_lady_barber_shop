@@ -151,9 +151,6 @@ export interface Appointment {
   id: number;
   customerName: string;
   phone: string;
-  /**
-   * Si tiene correo, se le avisa al confirmar, cancelar o cambiar la cita.
-   */
   email?: string | null;
   date: string;
   time:
@@ -1089,6 +1086,9 @@ export interface BookingSetting {
    * En ambos modos puedes bloquear fechas (vacaciones, feriados) desde "Días habilitados / bloqueados".
    */
   mode?: ('weekly' | 'manual') | null;
+  /**
+   * Días que se pueden reservar cada semana (normalmente solo martes). Para abrir un día suelto, hazlo desde la app → Días.
+   */
   weekly?: {
     monday?: {
       open?: boolean | null;
@@ -2228,6 +2228,16 @@ export interface BookingSetting {
   maxDaysAhead?: number | null;
   bookingNotice?: string | null;
   successMessage?: string | null;
+  /**
+   * Textos que aparecen ya escritos al tocar Aceptar, Rechazar, Otro horario, etc. en la app. Antes de enviarlos se pueden cambiar. Puedes usar: {nombre} {fecha} {hora} {servicio} {negocio} {enlace} (enlace para que el cliente vea o cancele su cita).
+   */
+  whatsappTemplates?: {
+    confirm?: string | null;
+    reject?: string | null;
+    reschedule?: string | null;
+    reminder?: string | null;
+    cancel?: string | null;
+  };
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -2377,6 +2387,15 @@ export interface BookingSettingsSelect<T extends boolean = true> {
   maxDaysAhead?: T;
   bookingNotice?: T;
   successMessage?: T;
+  whatsappTemplates?:
+    | T
+    | {
+        confirm?: T;
+        reject?: T;
+        reschedule?: T;
+        reminder?: T;
+        cancel?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

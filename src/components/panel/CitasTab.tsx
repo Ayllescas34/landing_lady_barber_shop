@@ -8,6 +8,8 @@ import { addAppointment, setAppointmentStatus } from '@/app/(panel)/panel/action
 import { TIME_OPTIONS, addDays, formatDateLong, formatTime12 } from '@/lib/time'
 import Sheet from './Sheet'
 import { STATUS, type PanelAppt, waTo } from './types'
+import MessageSheet, { type Templates, hasPhone } from './MessageSheet'
+import type { TemplateKind } from '@/lib/whatsapp'
 
 type Svc = { id: number; name: string; duration: number }
 
@@ -20,7 +22,9 @@ export default function CitasTab({
   services,
   businessName,
   newMessages,
+  templates,
 }: {
+  templates: Templates
   today: string
   appts: PanelAppt[]
   services: Svc[]
@@ -29,6 +33,9 @@ export default function CitasTab({
 }) {
   const [showDone, setShowDone] = useState(false)
   const [adding, setAdding] = useState(false)
+  // Ventana de mensaje: vive aquí (no en la tarjeta) para no cerrarse si la cita cambia de sección
+  const [msg, setMsg] = useState<{ appt: PanelAppt; kind: TemplateKind; n: number } | null>(null)
+  const openMsg = (appt: PanelAppt, kind: TemplateKind) => setMsg((m) => ({ appt, kind, n: (m?.n || 0) + 1 }))
 
   const pending = appts.filter((a) => a.status === 'pending')
   const visible = appts.filter((a) => a.status !== 'pending' && (showDone || ['confirmed'].includes(a.status)))
@@ -73,7 +80,7 @@ export default function CitasTab({
           <h2 className="mb-3 flex items-center gap-2 text-lg font-bold text-amber-700">🔔 Nuevas, por confirmar</h2>
           <div className="space-y-3">
             {pending.map((a) => (
-              <ApptCard key={a.id} appt={a} today={today} businessName={businessName} showDay />
+              <ApptCard key={a.id} appt={a} today={today} businessName={businessName} onMessage={openMsg} showDay />
             ))}
           </div>
         </section>
@@ -93,7 +100,7 @@ export default function CitasTab({
           </h2>
           <div className="space-y-3">
             {list.map((a) => (
-              <ApptCard key={a.id} appt={a} today={today} businessName={businessName} />
+              <ApptCard key={a.id} appt={a} today={today} businessName={businessName} onMessage={openMsg} />
             ))}
           </div>
         </section>
@@ -114,6 +121,17 @@ export default function CitasTab({
         <Plus size={22} /> Agregar cita
       </button>
 
+      {msg && (
+        <MessageSheet
+          key={`${msg.appt.id}-${msg.kind}-${msg.n}`}
+          appt={msg.appt}
+          kind={msg.kind}
+          templates={templates}
+          businessName={businessName}
+          onClose={() => setMsg(null)}
+        />
+      )}
+
       <Sheet open={adding} onClose={() => setAdding(false)} title="Nueva cita">
         <AddForm today={today} services={services} onDone={() => setAdding(false)} />
       </Sheet>
@@ -125,11 +143,13 @@ function ApptCard({
   appt: a,
   today,
   businessName,
+  onMessage,
   showDay,
 }: {
   appt: PanelAppt
   today: string
   businessName: string
+  onMessage: (appt: PanelAppt, kind: TemplateKind) => void
   showDay?: boolean
 }) {
   const router = useRouter()
@@ -147,7 +167,13 @@ function ApptCard({
       router.refresh()
     })
 
-  const confirmMsg = `Hola ${a.name} 👋, te confirmamos tu cita en ${businessName} el ${formatDateLong(a.dateKey)} a las ${formatTime12(a.time)}${a.service ? ` (${a.service})` : ''}. ¡Te esperamos!`
+  const open = (k: TemplateKind) => {
+    setMenu(false)
+    onMessage(a, k)
+  }
+
+  const btn = 'flex items-center justify-center gap-1.5 rounded-xl py-3 text-[16px] font-bold'
+  const first = a.name.trim().split(/\s+/)[0] || a.name
 
   return (
     <article className={`rounded-2xl bg-white p-4 shadow-sm ${pending ? 'opacity-60' : ''} ${!active ? 'opacity-70' : ''}`}>
@@ -164,42 +190,50 @@ function ApptCard({
         <span className={`shrink-0 rounded-full px-3 py-1 text-[13px] font-bold ${st.cls}`}>{st.label}</span>
       </div>
 
-      <div className="mt-4 grid grid-cols-[1fr_1fr_auto] gap-2">
-        {a.status === 'pending' ? (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => set('confirmed')}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-green-600 py-3 text-[16px] font-bold text-white"
-          >
-            <Check size={20} /> Confirmar
+      {a.status === 'pending' ? (
+        <div className="mt-4 space-y-2">
+          <button type="button" disabled={pending} onClick={() => open('confirm')} className={`${btn} w-full bg-green-600 text-white`}>
+            <Check size={20} /> Aceptar
           </button>
-        ) : a.status === 'confirmed' ? (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => set('completed')}
-            className="rounded-xl bg-gray-100 py-3 text-[16px] font-bold text-navy"
-          >
-            ✂️ Ya vino
+          <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
+            <button type="button" onClick={() => open('reschedule')} className={`${btn} bg-gray-100 text-navy`}>
+              🕑 Otro horario
+            </button>
+            <button type="button" onClick={() => open('reject')} className={`${btn} bg-red-50 text-red-700`}>
+              ✕ Rechazar
+            </button>
+            <button type="button" onClick={() => setMenu(true)} className="rounded-xl bg-gray-100 px-4 text-gray-700" aria-label="Más opciones">
+              <MoreHorizontal />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-4 grid grid-cols-[1fr_1fr_auto] gap-2">
+          {a.status === 'confirmed' ? (
+            <button type="button" disabled={pending} onClick={() => set('completed')} className={`${btn} bg-gray-100 text-navy`}>
+              ✂️ Ya vino
+            </button>
+          ) : (
+            <button type="button" disabled={pending} onClick={() => set('confirmed')} className={`${btn} bg-gray-100 text-navy`}>
+              ↺ Reactivar
+            </button>
+          )}
+          {a.status === 'confirmed' ? (
+            <button type="button" onClick={() => open('reminder')} className={`${btn} bg-[#25D366] text-white`}>
+              WhatsApp
+            </button>
+          ) : hasPhone(a.phone) ? (
+            <a href={waTo(a.phone, `Hola ${first} 👋, `)} target="_blank" rel="noopener noreferrer" className={`${btn} bg-[#25D366] text-white`}>
+              WhatsApp
+            </a>
+          ) : (
+            <span />
+          )}
+          <button type="button" onClick={() => setMenu(true)} className="rounded-xl bg-gray-100 px-4 text-gray-700" aria-label="Más opciones">
+            <MoreHorizontal />
           </button>
-        ) : (
-          <button type="button" disabled={pending} onClick={() => set('confirmed')} className="rounded-xl bg-gray-100 py-3 text-[16px] font-bold text-navy">
-            ↺ Reactivar
-          </button>
-        )}
-        <a
-          href={waTo(a.phone, confirmMsg)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center justify-center rounded-xl bg-[#25D366] py-3 text-[16px] font-bold text-white"
-        >
-          WhatsApp
-        </a>
-        <button type="button" onClick={() => setMenu(true)} className="rounded-xl bg-gray-100 px-4 text-gray-700" aria-label="Más opciones">
-          <MoreHorizontal />
-        </button>
-      </div>
+        </div>
+      )}
       {error && <p className="mt-2 text-[15px] font-semibold text-barber">{error}</p>}
 
       <Sheet open={menu} onClose={() => setMenu(false)} title={`${a.name} · ${formatTime12(a.time)}`}>
@@ -209,20 +243,24 @@ function ApptCard({
           </a>
           {active && (
             <>
-              {a.status === 'pending' && (
-                <button type="button" onClick={() => set('completed')} className="w-full rounded-2xl bg-gray-100 p-4 text-[17px] font-semibold">
-                  ✂️ Ya vino (atendida)
-                </button>
-              )}
+              <button type="button" onClick={() => open('reminder')} className="w-full rounded-2xl bg-gray-100 p-4 text-[17px] font-semibold">
+                ⏰ Enviar recordatorio por WhatsApp
+              </button>
+              <button type="button" onClick={() => open('reschedule')} className="w-full rounded-2xl bg-gray-100 p-4 text-[17px] font-semibold">
+                🕑 Cambiar día u hora
+              </button>
+              <button type="button" onClick={() => set('completed')} className="w-full rounded-2xl bg-gray-100 p-4 text-[17px] font-semibold">
+                ✂️ Ya vino (atendida)
+              </button>
               <button type="button" onClick={() => set('noshow')} className="w-full rounded-2xl bg-gray-100 p-4 text-[17px] font-semibold">
                 🙅 No vino
               </button>
               <button
                 type="button"
-                onClick={() => window.confirm(`¿Cancelar la cita de ${a.name}? El horario quedará libre.`) && set('cancelled')}
+                onClick={() => open(a.status === 'pending' ? 'reject' : 'cancel')}
                 className="w-full rounded-2xl bg-red-50 p-4 text-[17px] font-semibold text-red-700"
               >
-                ✕ Cancelar cita
+                ✕ {a.status === 'pending' ? 'Rechazar cita' : 'Cancelar cita'}
               </button>
             </>
           )}
@@ -233,6 +271,7 @@ function ApptCard({
           )}
         </div>
       </Sheet>
+
     </article>
   )
 }
