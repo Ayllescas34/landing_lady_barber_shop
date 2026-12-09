@@ -91,7 +91,7 @@ export default async function Dashboard({ payload, user }: Props) {
         </span>
         <span aria-hidden>→</span>
       </a>
-      <a className="lb-mobile-app lb-manual" href="/manual" target="_blank" rel="noopener noreferrer">
+      <a className="lb-mobile-app lb-manual" href="/panel/manual" target="_blank" rel="noopener noreferrer">
         <span aria-hidden>📖</span>
         <span>
           <strong>Manual de uso:</strong> cómo funciona todo, paso a paso.
