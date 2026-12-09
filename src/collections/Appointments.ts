@@ -1,7 +1,6 @@
 import type { CollectionConfig } from 'payload'
 import { TIME_OPTIONS, dateKeyFromISO, formatDateLong, formatTime12 } from '../lib/time'
 import { notifyAdmins } from '../lib/push'
-import { sendAppointmentEmail } from '../lib/emails'
 import crypto from 'crypto'
 
 export const APPOINTMENT_STATUS = [
@@ -54,9 +53,9 @@ export const Appointments: CollectionConfig = {
           }
         }
         if (!data.code && !originalDoc?.code) data.code = makeCode()
-        // Clave secreta para el enlace "Ver o cancelar mi cita" del correo
+        // Clave secreta para el enlace "Ver o cancelar mi cita"
         if (!data.manageToken && !originalDoc?.manageToken) data.manageToken = crypto.randomBytes(16).toString('hex')
-        // Quién canceló (para el correo correcto)
+        // Quién canceló (la barbería o el cliente)
         if (data.status === 'cancelled' && originalDoc?.status !== 'cancelled' && !data.cancelledBy) {
           data.cancelledBy = 'business'
         }
@@ -73,59 +72,41 @@ export const Appointments: CollectionConfig = {
       },
     ],
     afterChange: [
-      async ({ doc, previousDoc, operation, req, context }) => {
+      async ({ doc, previousDoc, operation, req }) => {
         const payload = req.payload
         const when = `${formatDateLong(doc.dateKey)} a las ${formatTime12(doc.time)}`
 
         if (operation === 'create') {
-          if (doc.source === 'web') {
-            // Aviso al teléfono de la administradora
-            let serviceName = ''
-            try {
-              const id = typeof doc.service === 'object' ? doc.service?.id : doc.service
-              if (id) serviceName = (await payload.findByID({ collection: 'services', id, depth: 0 })).name
-            } catch {}
-            await notifyAdmins(payload, {
-              title: '💈 ¡Nueva reserva!',
-              body: `${doc.customerName} · ${when}${serviceName ? ` · ${serviceName}` : ''}. Toca para revisar.`,
-              url: '/panel',
-              tag: `cita-${doc.id}`,
-            })
-          }
-          // Correo al cliente (si dejó correo)
-          if (doc.status === 'pending') await sendAppointmentEmail(payload, 'received', doc)
-          else if (doc.status === 'confirmed') await sendAppointmentEmail(payload, 'confirmed', doc)
+          if (doc.source !== 'web') return doc
+          // Aviso al teléfono de la administradora
+          let serviceName = ''
+          try {
+            const id = typeof doc.service === 'object' ? doc.service?.id : doc.service
+            if (id) serviceName = (await payload.findByID({ collection: 'services', id, depth: 0 })).name
+          } catch {}
+          await notifyAdmins(payload, {
+            title: '💈 ¡Nueva reserva!',
+            body: `${doc.customerName} · ${when}${serviceName ? ` · ${serviceName}` : ''}. Toca para revisar.`,
+            url: '/panel',
+            tag: `cita-${doc.id}`,
+          })
           return doc
         }
 
-        if (operation !== 'update' || !previousDoc || context?.skipEmail) return doc
-        const active = (st: string) => st === 'pending' || st === 'confirmed'
-
-        if (doc.status !== previousDoc.status) {
-          if (doc.status === 'confirmed' && previousDoc.status === 'pending') {
-            await sendAppointmentEmail(payload, 'confirmed', doc)
-          } else if (doc.status === 'confirmed' && !active(previousDoc.status)) {
-            // Reactivada después de cancelarla
-            await sendAppointmentEmail(payload, 'confirmed', doc)
-          } else if (doc.status === 'cancelled' && active(previousDoc.status)) {
-            if (doc.cancelledBy === 'client') {
-              await sendAppointmentEmail(payload, 'cancelledByClient', doc)
-              await notifyAdmins(payload, {
-                title: '❌ Cita cancelada por el cliente',
-                body: `${doc.customerName} canceló su cita del ${when}. El horario quedó libre.`,
-                url: '/panel',
-                tag: `cancel-${doc.id}`,
-              })
-            } else {
-              await sendAppointmentEmail(payload, 'cancelled', doc)
-            }
-          }
-          return doc
-        }
-
-        // Mismo estado pero cambió el día o la hora
-        if (active(doc.status) && (doc.dateKey !== previousDoc.dateKey || doc.time !== previousDoc.time)) {
-          await sendAppointmentEmail(payload, 'rescheduled', doc)
+        // El cliente canceló desde su enlace: se avisa a la barbería
+        if (
+          operation === 'update' &&
+          previousDoc &&
+          doc.status === 'cancelled' &&
+          (previousDoc.status === 'pending' || previousDoc.status === 'confirmed') &&
+          doc.cancelledBy === 'client'
+        ) {
+          await notifyAdmins(payload, {
+            title: '❌ Cita cancelada por el cliente',
+            body: `${doc.customerName} canceló su cita del ${when}. El horario quedó libre.`,
+            url: '/panel',
+            tag: `cancel-${doc.id}`,
+          })
         }
         return doc
       },
@@ -137,12 +118,7 @@ export const Appointments: CollectionConfig = {
       fields: [
         { name: 'customerName', type: 'text', label: 'Cliente', required: true },
         { name: 'phone', type: 'text', label: 'Teléfono / WhatsApp', required: true },
-        {
-          name: 'email',
-          type: 'email',
-          label: 'Correo',
-          admin: { description: 'Si tiene correo, se le avisa al confirmar, cancelar o cambiar la cita.' },
-        },
+        { name: 'email', type: 'email', label: 'Correo' },
       ],
     },
     {

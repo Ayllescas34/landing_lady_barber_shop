@@ -25,7 +25,7 @@ function sameToken(a: string, b: string) {
   return ba.length === bb.length && crypto.timingSafeEqual(ba, bb)
 }
 
-/** Página del enlace "Ver o cancelar mi cita" que llega por correo. */
+/** Página del enlace "Ver o cancelar mi cita" que se le envía al cliente. */
 export default async function MiCitaPage({
   params,
   searchParams,
@@ -47,7 +47,7 @@ export default async function MiCitaPage({
         <PageHeader eyebrow="Mi cita" title="Enlace no válido" />
         <section className="paper-texture py-14">
           <div className="mx-auto max-w-lg px-4 text-center">
-            <p className="text-ink/75">No encontramos esta cita. Revisa que el enlace del correo esté completo.</p>
+            <p className="text-ink/75">No encontramos esta cita. Revisa que el enlace esté completo.</p>
             <Link href="/reservar" className="btn-primary mt-6">Reservar una cita</Link>
           </div>
         </section>
