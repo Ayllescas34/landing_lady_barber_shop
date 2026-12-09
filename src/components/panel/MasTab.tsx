@@ -60,7 +60,7 @@ export default function MasTab({
       <Install />
 
       <section className={`${card} space-y-2`}>
-        <a href="/manual" target="_blank" rel="noopener noreferrer" className={`${big} bg-paper text-navy`}>
+        <a href="/panel/manual" className={`${big} bg-paper text-navy`}>
           📖 Manual de uso (paso a paso)
         </a>
         <a href="/" target="_blank" rel="noopener noreferrer" className={`${big} bg-gray-100 text-navy`}>
