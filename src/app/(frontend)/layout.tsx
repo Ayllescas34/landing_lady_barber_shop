@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Script from 'next/script'
 import { Inter, Oswald, Rye } from 'next/font/google'
 import Header from '@/components/site/Header'
 import Footer from '@/components/site/Footer'
@@ -9,6 +10,11 @@ import '../globals.css'
 const display = Rye({ weight: '400', subsets: ['latin'], variable: '--font-display' })
 const heading = Oswald({ subsets: ['latin'], variable: '--font-heading' })
 const body = Inter({ subsets: ['latin'], variable: '--font-body' })
+
+// Analítica del panel Monitor (visitas, tiempo en página, región y Web Vitals). Sin cookies.
+// La clave no es secreta: solo identifica a qué app pertenecen las visitas.
+const MONITOR_SRC = 'https://monitor.alejandroflores.dev/api/t.js'
+const MONITOR_KEY = '-ACD2e0eDxaxtgdh'
 
 export const revalidate = 300
 
@@ -44,6 +50,7 @@ export default async function FrontendLayout({ children }: { children: React.Rea
         <main>{children}</main>
         <Footer site={site} logo={logo} />
         <FloatingWhatsApp number={site?.whatsapp} />
+        <Script src={MONITOR_SRC} data-key={MONITOR_KEY} strategy="afterInteractive" />
       </body>
     </html>
   )
